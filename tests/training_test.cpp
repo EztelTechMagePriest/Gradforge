@@ -46,6 +46,24 @@ TEST(Network, HeInitialisation) {
     EXPECT_THROW(Network(bad, rng), std::invalid_argument);
 }
 
+// Worked out by hand, with one hidden neuron that ReLU must silence and a negative output that it
+// must leave alone.
+TEST(Network, ForwardPassMatchesHandCalculation) {
+    std::mt19937_64 rng(0);
+    const std::array<std::size_t, 3> sizes{2, 2, 2};
+    const Network net(sizes, rng);
+    const std::array<std::vector<float>, 4> values{
+        {{1, -1, 1, 1}, {-1, -3}, {1, -1, 5, 5}, {0.5F, -0.5F}}};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        Var<float> parameter = net.parameters()[i];
+        std::ranges::copy(values[i], parameter.mutable_data().begin());
+    }
+    // (1, 2) -> (3, 1) + bias = (2, -2) -> ReLU (2, 0) -> (2, -2) + bias
+    const Var<float> out = net(Var<float>(Tensor<float>({1, 2}, {1, 2})));
+    EXPECT_FLOAT_EQ(out.data().at({0, 0}), 2.5F);
+    EXPECT_FLOAT_EQ(out.data().at({0, 1}), -2.5F);
+}
+
 Var<float> parameter_with_gradient(float value, float gradient) {
     Var<float> p(Tensor<float>({1}, {value}), true);
     p.backward(Tensor<float>({1}, {gradient}));
@@ -75,6 +93,19 @@ TEST(Optimizers, AdamStepIsScaleFreeAndBiasCorrected) {
                         2e-6F);
         }
     }
+}
+
+// A constant gradient hides the averaging, so this one changes: 1, then 3.
+// Step 2: mean = 0.39 / 0.19, variance = 0.009999 / 0.001999, step = 0.1 * mean / sqrt(variance).
+TEST(Optimizers, AdamAveragesChangingGradients) {
+    Var<float> p = parameter_with_gradient(0.0F, 1.0F);
+    Adam adam({p}, 0.1F);
+    adam.step();
+    EXPECT_NEAR(p.data().at({0}), -0.1F, 1e-6F);
+    p.zero_grad();
+    p.backward(Tensor<float>({1}, {3.0F}));
+    adam.step();
+    EXPECT_NEAR(p.data().at({0}), -0.1917781F, 1e-5F);
 }
 
 TEST(Weights, Crc32MatchesStandardCheckValue) {
