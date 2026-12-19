@@ -1,0 +1,28 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "gdb: tests",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/debug/gradforge_tests",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "preLaunchTask": "build debug",
+      // LeakSanitizer cannot run under ptrace, so it is off while debugging only.
+      "environment": [{ "name": "ASAN_OPTIONS", "value": "detect_leaks=0" }]
+    },
+    {
+      "name": "gdb: moons",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/debug/moons",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "preLaunchTask": "build debug",
+      "environment": [{ "name": "ASAN_OPTIONS", "value": "detect_leaks=0" }]
+    }
+  ]
+}
