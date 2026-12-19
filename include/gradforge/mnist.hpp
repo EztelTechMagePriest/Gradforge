@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -14,6 +15,9 @@ namespace gradforge {
 inline constexpr std::size_t kMnistSide = 28;
 inline constexpr std::size_t kMnistPixels = kMnistSide * kMnistSide;
 inline constexpr std::size_t kMnistClasses = 10;
+
+// The architecture that apps/mnist trains and apps/inspect loads.
+inline constexpr std::array<std::size_t, 4> kMnistLayers{kMnistPixels, 128, 64, kMnistClasses};
 
 struct MnistSet {
     std::vector<std::uint8_t> pixels;  // labels.size() images of kMnistPixels bytes each

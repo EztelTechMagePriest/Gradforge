@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gradforge/mnist.hpp"
+#include "temp_dir.hpp"
 
 namespace {
 
@@ -64,23 +65,14 @@ TEST(Idx, RejectsOverflowingAndForgedDimensions) {
     EXPECT_FALSE(parse_idx(idx({0xFFFFFFFF}, 10), 1));
 }
 
-class MnistFiles : public testing::Test {
+class MnistFiles : public TempDirTest {
 protected:
-    void SetUp() override {
-        const std::string test = testing::UnitTest::GetInstance()->current_test_info()->name();
-        dir_ = std::filesystem::path(testing::TempDir()) / ("gradforge_" + test);
-        std::filesystem::create_directories(dir_);
-    }
-    void TearDown() override { std::filesystem::remove_all(dir_); }
-
     std::filesystem::path write(const std::string& name, const Bytes& bytes) {
         std::ofstream out(dir_ / name, std::ios::binary);
         out.write(reinterpret_cast<const char*>(bytes.data()),
                   static_cast<std::streamsize>(bytes.size()));
         return dir_ / name;
     }
-
-    std::filesystem::path dir_;
 };
 
 TEST_F(MnistFiles, LoadsAndBatches) {

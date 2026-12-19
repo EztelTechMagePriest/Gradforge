@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <random>
 #include <span>
 #include <stdexcept>
@@ -18,6 +19,7 @@
 #include "gradforge/network.hpp"
 #include "gradforge/optim.hpp"
 #include "gradforge/serialize.hpp"
+#include "temp_dir.hpp"
 
 namespace {
 
@@ -85,8 +87,10 @@ std::vector<Var<float>> sample_parameters() {
             Var<float>(Tensor<float>({3}, {7.0F, 8.0F, 9.0F}), true)};
 }
 
-TEST(Weights, FileRoundTrip) {
-    const auto path = std::filesystem::path(testing::TempDir()) / "gradforge_round_trip.gfw";
+class WeightFiles : public TempDirTest {};
+
+TEST_F(WeightFiles, RoundTrip) {
+    const auto path = dir_ / "weights.gfw";
     const auto saved = sample_parameters();
     ASSERT_FALSE(save_weights(path, saved));
     const std::vector<Var<float>> loaded{Var<float>(Tensor<float>({2, 2}), true),
@@ -104,6 +108,22 @@ TEST(Weights, FileRoundTrip) {
     EXPECT_EQ(other[1].data().at({0}), 0.0F);
     std::filesystem::remove(path);
     EXPECT_TRUE(load_weights(path, loaded));
+}
+
+TEST_F(WeightFiles, DivergedWeightsDoNotReplaceGoodOnes) {
+    const auto path = dir_ / "weights.gfw";
+    ASSERT_FALSE(save_weights(path, sample_parameters()));
+    std::vector<Var<float>> parameters = sample_parameters();
+    parameters[0].mutable_data()[0] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_TRUE(save_weights(path, parameters));
+    ASSERT_FALSE(load_weights(path, parameters));
+    EXPECT_EQ(parameters[0].data().at({0, 0}), 1.5F);
+}
+
+TEST(Weights, TensorCountIsLimited) {
+    const std::vector<Var<float>> scalars(4097, Var<float>(Tensor<float>(Shape{})));
+    EXPECT_TRUE(decode_weights(encode_weights(std::span(scalars).first(4096))));
+    EXPECT_FALSE(decode_weights(encode_weights(scalars)));
 }
 
 TEST(Weights, EveryFlippedByteAndTruncationIsRejected) {
@@ -140,6 +160,8 @@ TEST(Weights, MaliciousFilesWithValidChecksumAreRejected) {
     EXPECT_FALSE(decode_weights(forge(16, Bytes(8, 0), body)));              // zero dimension
     // 2^62 * 4 elements wraps to 0.
     EXPECT_FALSE(decode_weights(forge(16, {0, 0, 0, 0, 0, 0, 0, 0x40, 4}, body)));
+    EXPECT_FALSE(decode_weights(forge(32, {0, 0, 0xC0, 0x7F}, body)));  // NaN weight
+    EXPECT_FALSE(decode_weights(forge(32, {0, 0, 0x80, 0x7F}, body)));  // infinite weight
     for (std::size_t length = 4; length < body; ++length) {
         EXPECT_FALSE(decode_weights(forge(0, {}, length))) << length;
     }

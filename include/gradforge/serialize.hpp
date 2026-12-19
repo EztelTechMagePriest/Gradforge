@@ -23,7 +23,8 @@ namespace gradforge {
 Result<std::vector<Tensor<float>>> decode_weights(std::span<const std::uint8_t> bytes);
 
 // Both return an error, or nothing on success.
-// An existing file is replaced only once the new one is completely written.
+// An existing file is replaced only once the new one is completely written, and never by weights
+// that load_weights would refuse, such as NaN.
 [[nodiscard]] std::optional<Error> save_weights(const std::filesystem::path& path,
                                                 std::span<const Var<float>> parameters);
 // The file must hold exactly the shapes of `parameters`, which are unchanged on error.

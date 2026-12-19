@@ -3,7 +3,6 @@
 // Reads data/, writes results/<optimizer>.csv and results/<optimizer>.gfw.
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <chrono>
 #include <cstddef>
@@ -102,8 +101,7 @@ int main(int argc, char** argv) {
 
     // Both optimisers start from the same weights and see the same batches.
     std::mt19937_64 rng(1234);
-    const std::array<std::size_t, 4> sizes{kMnistPixels, 128, 64, kMnistClasses};
-    const Network net(sizes, rng);
+    const Network net(kMnistLayers, rng);
     std::unique_ptr<Optimizer> optimizer;
     if (name == "sgd") {
         optimizer = std::make_unique<Sgd>(net.parameters(), 0.05F, 0.9F);

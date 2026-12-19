@@ -7,22 +7,27 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(GRADFORGE_OPENMP "Parallelise matmul with OpenMP" OFF)
-option(GRADFORGE_FUZZ "Build only the libFuzzer harness (needs Clang)" OFF)
+option(GRADFORGE_FUZZ "Build only the libFuzzer harnesses (needs Clang)" OFF)
 
 if(GRADFORGE_FUZZ)
-  # Compiles the parser directly: it needs coverage instrumentation, which the library lacks.
+  # Compile the parsers directly: they need coverage instrumentation, which the library lacks.
   add_executable(idx_fuzz fuzz/idx_fuzz.cpp src/idx.cpp)
-  target_include_directories(idx_fuzz PRIVATE include)
-  target_compile_options(idx_fuzz PRIVATE
-    -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror
-    -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
-  target_link_options(idx_fuzz PRIVATE -fsanitize=fuzzer,address,undefined)
+  add_executable(weights_fuzz fuzz/weights_fuzz.cpp
+    src/serialize.cpp src/ops.cpp src/tensor.cpp src/matmul.cpp)
+  foreach(target idx_fuzz weights_fuzz)
+    target_include_directories(${target} PRIVATE include)
+    target_compile_options(${target} PRIVATE
+      -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror
+      -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
+    target_link_options(${target} PRIVATE -fsanitize=fuzzer,address,undefined)
+  endforeach()
   return()
 endif()
 
 add_library(gradforge
   src/value.cpp src/nn.cpp src/tensor.cpp src/matmul.cpp src/ops.cpp
-  src/idx.cpp src/mnist.cpp src/network.cpp src/optim.cpp src/serialize.cpp)
+  src/idx.cpp src/mnist.cpp src/network.cpp src/optim.cpp src/serialize.cpp
+  src/inspect.cpp)
 target_include_directories(gradforge PUBLIC include)
 if(GRADFORGE_OPENMP)
   find_package(OpenMP REQUIRED COMPONENTS CXX)
@@ -34,6 +39,9 @@ target_link_libraries(moons PRIVATE gradforge)
 
 add_executable(mnist apps/mnist.cpp)
 target_link_libraries(mnist PRIVATE gradforge)
+
+add_executable(inspect apps/inspect.cpp)
+target_link_libraries(inspect PRIVATE gradforge)
 
 add_executable(bench_matmul bench/matmul.cpp)
 target_link_libraries(bench_matmul PRIVATE gradforge)
@@ -50,14 +58,14 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(gradforge_tests
   tests/value_test.cpp tests/nn_test.cpp tests/tensor_test.cpp tests/ops_test.cpp
-  tests/idx_test.cpp tests/training_test.cpp)
+  tests/idx_test.cpp tests/training_test.cpp tests/inspect_test.cpp)
 target_link_libraries(gradforge_tests PRIVATE gradforge GTest::gtest_main)
 
 add_executable(gradcheck_dump tools/gradcheck_dump.cpp)
 target_link_libraries(gradcheck_dump PRIVATE gradforge)
 
 # Applied per target so that third-party code is not held to our warning level.
-foreach(target gradforge moons mnist bench_matmul gradforge_tests gradcheck_dump)
+foreach(target gradforge moons mnist inspect bench_matmul gradforge_tests gradcheck_dump)
   target_compile_options(${target} PRIVATE
     -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
 endforeach()

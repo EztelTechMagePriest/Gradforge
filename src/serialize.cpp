@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <fstream>
@@ -20,6 +21,9 @@ namespace {
 constexpr std::array<std::uint8_t, 4> kMagic{'G', 'F', 'W', 'T'};
 constexpr std::uint32_t kVersion = 1;
 constexpr std::uint32_t kMaxRank = 8;
+// A Tensor object is many times larger than the few bytes a tiny one takes in a file, so without a
+// limit a forged file could use far more memory than its own size.
+constexpr std::uint32_t kMaxTensors = 4096;
 
 static_assert(std::numeric_limits<float>::is_iec559 && sizeof(float) == 4);
 
@@ -110,11 +114,11 @@ Result<std::vector<Tensor<float>>> decode_weights(std::span<const std::uint8_t> 
     if (!reader.read(version) || version != kVersion) {
         return Error{"weights: unsupported version"};
     }
-    if (!reader.read(count)) {
-        return Error{"weights: truncated header"};
+    if (!reader.read(count) || count > kMaxTensors) {
+        return Error{"weights: bad tensor count"};
     }
 
-    std::vector<Tensor<float>> tensors;  // no reserve(count): count is untrusted
+    std::vector<Tensor<float>> tensors;
     for (std::uint32_t t = 0; t < count; ++t) {
         std::uint32_t rank = 0;
         if (!reader.read(rank) || rank > kMaxRank) {
@@ -139,6 +143,10 @@ Result<std::vector<Tensor<float>>> decode_weights(std::span<const std::uint8_t> 
                 return Error{"weights: truncated tensor data"};
             }
             v = std::bit_cast<float>(bits);
+            // Only a diverged or forged network has these, and they poison every later result.
+            if (!std::isfinite(v)) {
+                return Error{"weights: NaN or infinite value"};
+            }
         }
         tensors.emplace_back(std::move(shape), std::move(data));
     }
@@ -151,6 +159,10 @@ Result<std::vector<Tensor<float>>> decode_weights(std::span<const std::uint8_t> 
 std::optional<Error> save_weights(const std::filesystem::path& path,
                                   std::span<const Var<float>> parameters) {
     const std::vector<std::uint8_t> bytes = encode_weights(parameters);
+    // Otherwise a diverged run would replace good weights with a file that cannot be loaded.
+    if (const auto readable = decode_weights(bytes); !readable) {
+        return Error{path.string() + ": not saved: " + readable.error()};
+    }
     std::filesystem::path temporary = path;
     temporary += ".tmp";
     {

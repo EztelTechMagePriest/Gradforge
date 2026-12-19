@@ -2,7 +2,7 @@
 
 A neural network and reverse-mode autodiff engine in C++20, using only the standard library.
 
-Status: **Phase 3** (scalar autograd, tensor engine, MNIST training). Inspection tools come later.
+Scalar autograd, a tensor engine, MNIST training, and tools to inspect the trained network.
 
 ## Architecture
 
@@ -22,6 +22,10 @@ flowchart TD
         App --> Optim["Sgd, Adam (optim.hpp)"]
         App --> Data["MnistSet (mnist.hpp)"] --> Idx["IDX parser (idx.hpp)"]
         App --> Weights["weight files (serialize.hpp)"]
+        InspectApp["apps/inspect.cpp"] --> Inspect["confusion matrix, ASCII digits, PGM (inspect.hpp)"]
+        InspectApp --> Weights
+        Inspect --> Net
+        Inspect --> Data
     end
     Net --> Ops
     Optim --> Var
@@ -114,8 +118,8 @@ Programming errors, such as shape mismatches, throw.
 - **IDX.** The magic number, rank, dimension product and exact file size are checked before
   anything is copied, so memory use is bounded by the file's size. Labels must be below 10.
 - **Weights** (`.gfw`). Magic, version, shapes, little-endian `float32` data, CRC-32. The checksum
-  catches corruption, not tampering, so every field is validated even when it matches. Saving
-  writes a temporary file and renames it.
+  catches corruption, not tampering, so every field is validated even when it matches, and NaN or
+  infinite weights are rejected. Saving writes a temporary file and renames it.
 
 ## Build and run
 
@@ -140,6 +144,16 @@ sh tools/fetch_mnist.sh
 ./build/release/mnist adam 20    # optional epoch count, default 10
 poetry --project tools run python tools/plot.py
 ```
+
+Inspect a trained network. This prints the confusion matrix and the 10 most confident mistakes, and
+writes the first-layer weights as one image, `results/sgd.pgm`:
+
+```sh
+./build/release/inspect results/sgd.gfw
+```
+
+Each 28×28 tile is one hidden neuron. Mid-grey is a weight of zero, lighter is positive, darker is
+negative. Tiles are scaled separately, so brightness cannot be compared between them.
 
 Fuzz the IDX parser (needs Clang). New inputs go to the first directory, seeds are read from the
 second:
@@ -179,6 +193,11 @@ start from the same weights and see the same batches.
 
 SGD uses η = 0.05, μ = 0.9; Adam uses η = 0.001. This is one seed, and with 10,000 test images the
 sampling error on accuracy is about 0.15 points, so the final gap does not show a winner.
+
+**Mistakes.** The SGD network gets 209 of 10,000 test images wrong. Its most common confusions are
+7 read as 9 (14 times), 5 as 3 (13), 2 as 7 (12) and 4 as 9 (12). It is lowest on 7 (96.69% recall)
+and highest on 0 (99.49%). Its ten most confident mistakes are all made with at least 99.96%
+confidence: the softmax output says how far apart the scores are, not how likely it is to be right.
 
 **Scalar engine.** Worst relative gradient error 1.6e-9. Two moons, 2-16-16-1 ReLU MLP, 200
 full-batch SGD steps: loss 0.670 → 0.076, test accuracy 93.0%, 1.9 s.
